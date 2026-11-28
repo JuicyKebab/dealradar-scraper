@@ -71,8 +71,20 @@ async function fetchJson(url) {
 
 // Alle slagers met adres + slug
 async function getAllShops() {
-  const res = await fetch(`${BASE}/data/shops`, { headers: HEADERS });
-  if (!res.ok) throw new Error(`data/shops failed: ${res.status}`);
+  // Retry: deze fetch is de enige ongevangen call -> een transiente netwerk-hapering
+  // ("fetch failed") liet anders de hele scrape falen (valse "failed"-alert, 28 nov).
+  let res, lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      res = await fetch(`${BASE}/data/shops`, { headers: HEADERS });
+      if (res.ok) break;
+      lastErr = new Error(`data/shops failed: ${res.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+    if (attempt < 3) await new Promise(r => setTimeout(r, 2000 * attempt));
+  }
+  if (!res || !res.ok) throw lastErr || new Error("data/shops onbereikbaar");
   const data = await res.json();
   const shops = [];
   for (const cat of Object.values(data.categories || {})) {
