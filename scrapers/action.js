@@ -1,5 +1,6 @@
 // Action scraper — weekactie page via Playwright met handmatige stealth scripts
 import { chromium } from "playwright";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -32,6 +33,7 @@ function categorize(name) {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("action", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

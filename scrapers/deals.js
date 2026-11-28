@@ -4,6 +4,7 @@
 // Deal Alerts zijn in de UI uitgeschakeld (2026-04-29), dus geen subscribers; scheelt
 // web-push + redis op Railway. Opnieuw nodig? Zie app/api/scrape commit-historie.
 import { logScrape } from "../lib/logScrape.js";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -85,6 +86,7 @@ async function supabaseReadIds(key) {
   return new Set(data.map(d => d.id).filter(Boolean));
 }
 async function supabaseWrite(key, data) {
+  await kvWrite(key, data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return;
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

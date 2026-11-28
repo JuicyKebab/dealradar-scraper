@@ -2,6 +2,7 @@
 // Statische WordPress/Elementor pagina, maandelijkse promos
 // Formaat: "Bij aankoop van X → Y gratis"
 import { parse as parseHtml } from "node-html-parser";
+import { kvWrite } from "../lib/kvCache.js";
 import { logScrape } from "../lib/logScrape.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -98,6 +99,7 @@ async function fetchDeals() {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("aula", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error("Supabase env vars ontbreken");
   }

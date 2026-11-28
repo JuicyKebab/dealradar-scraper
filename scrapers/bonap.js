@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Bon'Ap scraper — Publitas folder via de spreads.json text-laag (geen vision/credits nodig).
 // Publitas levert per pagina een `text`-veld (eigen tekstextractie): productnamen, prijzen
 // (promo: X/kg, A/100 g - B/100 g), promo-mechanismen (1+1 GRATIS, 2DE SCHAAL AAN -50%, -NN%).
@@ -40,6 +41,7 @@ function slugify(str) {
 }
 
 async function supabaseWrite(data) {
+  await kvWrite("bonap", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Aveve scraper — tuin, dier & lekkers promoties via HTTP fetch + HTML parsing
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -35,6 +36,7 @@ function categorize(name) {
 }
 
 async function supabaseWrite(data) {
+  await kvWrite("aveve", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

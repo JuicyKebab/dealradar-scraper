@@ -1,5 +1,6 @@
 // Tanger Markt scraper — folder JPEG via WordPress + Claude Haiku vision OCR
 import Anthropic from "@anthropic-ai/sdk";
+import { kvWrite } from "../lib/kvCache.js";
 import https from "https";
 import http from "http";
 
@@ -45,6 +46,7 @@ function fetchUrl(url, redirectsLeft = 5) {
 }
 
 async function supabaseWrite(data) {
+  await kvWrite("tanger", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

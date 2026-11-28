@@ -1,5 +1,6 @@
 // Groentebroer scraper — product cards via node-html-parser
 import { parse as parseHtml } from "node-html-parser";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -14,6 +15,7 @@ function dutchDate(daysFromNow = 7) {
 }
 
 async function supabaseWrite(data) {
+  await kvWrite("groentebroer", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

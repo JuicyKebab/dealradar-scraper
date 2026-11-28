@@ -1,6 +1,7 @@
 // OKay scraper — via Brightdata Scraping Browser (auth vereist via cookies)
 // Structuur identiek aan Colruyt ECG API (zelfde Colruyt Group backend)
 import { chromium } from "playwright";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -55,6 +56,7 @@ function categoryToEmoji(cat) {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("okay", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

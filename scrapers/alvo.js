@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Alvo scraper — Publitas folder via de spreads.json text-laag (geen vision/credits nodig).
 // Alvo (supermarkt) rendert productnamen in ALL-CAPS (meerdere regels), prijzen als
 // oud/nieuw-paar ("3,98 2,99") of "PROMOPRIJS <prijs>", mechanismen (1+1/2+1/3+1 GRATIS,
@@ -22,6 +23,7 @@ function dutchDate(daysFromNow = 7) { const d = new Date(); d.setDate(d.getDate(
 function slugify(str) { return str.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 
 async function supabaseWrite(data) {
+  await kvWrite("alvo", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

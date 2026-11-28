@@ -3,6 +3,7 @@
 // statische HTML (geen JS-render nodig), de SB-exit werd door Carrefour ge-429't, en undici
 // is 10-100x goedkoper. De residentiële proxy (poort 22225) roteert het exit-IP per request.
 import { ProxyAgent } from "undici";
+import { kvWrite } from "../lib/kvCache.js";
 import { parse as parseHtml } from "node-html-parser";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -71,6 +72,7 @@ function parseSavings(promoName) {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("carrefour", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

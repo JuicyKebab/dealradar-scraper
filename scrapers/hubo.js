@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Hubo scraper — via Algolia API (geen Playwright/proxy nodig)
 // Mechanisme: haal Algolia search key op via Hubo BFF, daarna direct Algolia bevragen.
 // Key verloopt na ~30 min — wordt per scrape-run opgehaald.
@@ -85,6 +86,7 @@ async function queryAlgolia(apiKey, page) {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("hubo", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

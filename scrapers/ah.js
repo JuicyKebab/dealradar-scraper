@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Albert Heijn scraper — mobile API (api.ah.nl), geen Akamai op dit endpoint
 // Anonymous bearer token via POST /mobile-auth/v1/auth/token/anonymous
 // Pagineert door producten en filtert NATIONAL bonus deals client-side
@@ -176,6 +177,7 @@ async function fetchDeals() {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("ah", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error("Supabase env vars ontbreken");
   }

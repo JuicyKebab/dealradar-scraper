@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Prik&Tik scraper — chain-wide promos via Magento 2 GraphQL
 // Geen auth, geen anti-bot. Category ID 544 = "Promo's".
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -122,6 +123,7 @@ async function fetchDeals() {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("prikentik", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error("[Prikentik] Supabase env vars ontbreken");
   }

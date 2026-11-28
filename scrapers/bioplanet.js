@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Bio-Planet scraper — directe JSON-API (Colruyt Group BFF), geen browser nodig.
 // De promopagina is een Vue-app die productdata laadt via:
 //   products:  emec.bioplanet.protected.bffsvc/cg/nl/api/products?inPromo=true
@@ -56,6 +57,7 @@ function categoryToEmoji(cat) {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("bioplanet", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

@@ -1,4 +1,5 @@
 import { parse as parseHtml } from "node-html-parser";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -144,6 +145,7 @@ async function scrapeShopPromos(shop) {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("slagersonline", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error("Supabase env vars missing");
   }

@@ -3,6 +3,7 @@
 // Elke deal wordt 3x opgeslagen (één per locatie) zodat alle vestigingen op de kaart verschijnen
 // Site geeft 403 van datacenter IPs — route via Brightdata residential proxy
 import { ProxyAgent, fetch as undiciFetch } from "undici";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -44,6 +45,7 @@ function mapCategory(wcCategories) {
 }
 
 async function supabaseWrite(data) {
+  await kvWrite("dillen", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

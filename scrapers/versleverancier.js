@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Versleverancier scraper — publieke WooCommerce Store API v1
 // GET /wp-json/wc/store/v1/products?on_sale=true — geen auth vereist
 
@@ -25,6 +26,7 @@ function mapCategory(wcCategories) {
 }
 
 async function supabaseWrite(data) {
+  await kvWrite("versleverancier", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

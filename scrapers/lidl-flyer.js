@@ -19,6 +19,7 @@
 // tekst ("... t.e.m. za. 26/09"). Verlopen pagina's worden overgeslagen.
 
 import { Agent } from "undici";
+import { kvWrite } from "../lib/kvCache.js";
 
 // www.lidl.be stuurt grote response-headers (Set-Cookie e.d.) die undici's
 // standaard 16KB-limiet overschrijden (UND_ERR_HEADERS_OVERFLOW). Scoped agent.
@@ -37,6 +38,7 @@ const NUM = (s) => { const n = parseFloat(String(s).replace(",", ".")); return N
 function fmtDutch(d) { return `${_DAYS[d.getDay()]} ${d.getDate()} ${_MONTHS[d.getMonth()]}`; }
 
 async function supabaseWrite(data) {
+  await kvWrite("lidl", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

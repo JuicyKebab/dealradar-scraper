@@ -1,4 +1,5 @@
 import { fetch as undiciFetch } from "undici";
+import { kvWrite } from "../lib/kvCache.js";
 import crypto from "crypto";
 import { chromium } from "playwright";
 
@@ -166,6 +167,7 @@ async function getStoreList() {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("renmans", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error("Supabase env vars missing");
   }

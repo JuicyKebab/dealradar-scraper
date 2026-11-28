@@ -1,3 +1,4 @@
+import { kvWrite } from "../lib/kvCache.js";
 // Van Asten Babysuperstore scraper — Daisycon XML productfeed
 // Geen Playwright/Brightdata nodig — simpele HTTP fetch + XML parse
 
@@ -22,6 +23,7 @@ function categorize(categoryPath, title) {
 }
 
 async function supabaseWrite(key, data) {
+  await kvWrite(key, data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("supabaseWrite: env vars ontbreken");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
     method: "POST",

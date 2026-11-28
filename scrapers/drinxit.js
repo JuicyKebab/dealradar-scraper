@@ -1,6 +1,7 @@
 // Drinxit scraper — Playwright (client-side rendered nopCommerce)
 // Promo's verschillen per subdomain → alle scrapen en dedupen op productId.
 import { chromium } from "playwright";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -189,6 +190,7 @@ function buildDeals(rawItems) {
 }
 
 async function supabaseWrite(deals) {
+  await kvWrite("drinxit", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error("[Drinxit] Supabase env vars ontbreken");
   }

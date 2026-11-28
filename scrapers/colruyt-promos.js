@@ -2,11 +2,13 @@
 // Strategy: load page to capture auth headers, then paginate via direct Node.js fetch.
 // The user-promotions/by-date-range API returns benefitPercentage per promotion.
 import { chromium } from "playwright";
+import { kvWrite } from "../lib/kvCache.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 async function supabaseWrite(data) {
+  await kvWrite("colruyt_promos", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
   const payload = JSON.stringify({ key: "colruyt_promos", data, updated_at: new Date().toISOString() });
   console.log(`[colruyt-promos] Supabase payload size: ${(payload.length / 1024).toFixed(1)}KB`);
