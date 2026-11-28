@@ -6,8 +6,6 @@ import { ProxyAgent } from "undici";
 import { kvWrite } from "../lib/kvCache.js";
 import { parse as parseHtml } from "node-html-parser";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,19 +70,7 @@ function parseSavings(promoName) {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("carrefour", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "carrefour", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+  await kvWrite("carrefour", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 // Demandware pipeline-pad (het friendly-locale pad /nl/Search-ShowAjax geeft sinds sep 2026 404).

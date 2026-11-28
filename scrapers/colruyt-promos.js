@@ -4,38 +4,9 @@
 import { chromium } from "playwright";
 import { kvWrite } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 async function supabaseWrite(data) {
-  await kvWrite("colruyt_promos", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const payload = JSON.stringify({ key: "colruyt_promos", data, updated_at: new Date().toISOString() });
-  console.log(`[colruyt-promos] Supabase payload size: ${(payload.length / 1024).toFixed(1)}KB`);
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 30000);
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-        method: "POST",
-        headers: {
-          apikey: SUPABASE_SERVICE_KEY,
-          Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates",
-        },
-        body: payload,
-        signal: ac.signal,
-      });
-      clearTimeout(timer);
-      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-      return;
-    } catch (err) {
-      console.log(`[colruyt-promos] Supabase write attempt ${attempt}/3 failed: ${err.message}`);
-      if (attempt === 3) throw new Error(`Supabase write failed after 3 attempts: ${err.message}`);
-      await new Promise(r => setTimeout(r, 3000));
-    }
-  }
+  await kvWrite("colruyt_promos", data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeColruytPromos() {
@@ -177,9 +148,9 @@ export async function scrapeColruytPromos() {
     if (Object.keys(enrichment).length > 0) {
       try {
         await supabaseWrite(enrichment);
-        console.log("[colruyt-promos] saved to Supabase");
+        console.log("[colruyt-promos] saved naar KV");
       } catch (err) {
-        console.log("[colruyt-promos] Supabase write failed, returning data in response:", err.message);
+        console.log("[colruyt-promos] KV write failed, returning data in response:", err.message);
       }
     }
 

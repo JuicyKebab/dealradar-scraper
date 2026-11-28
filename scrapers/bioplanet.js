@@ -4,8 +4,6 @@ import { kvWrite } from "../lib/kvCache.js";
 //   products:  emec.bioplanet.protected.bffsvc/cg/nl/api/products?inPromo=true
 //   korting-%: ictmgmt.emarkecom.promotionretrsvc.v1 (benefitPercentage per techPromoId)
 // X-CG-APIKey staat publiek in de pagina-HTML; override via env indien hij ooit roteert.
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const CG_API_KEY = process.env.BIOPLANET_CG_APIKEY || "f0187bee-04aa-11eb-ba0f-e73e45a3f0f2";
 const PLACE_ID = process.env.BIOPLANET_PLACE_ID || "1811";
@@ -57,19 +55,7 @@ function categoryToEmoji(cat) {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("bioplanet", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "bioplanet", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+  await kvWrite("bioplanet", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 async function fetchJSON(url) {

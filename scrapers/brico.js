@@ -3,8 +3,6 @@ import { kvWrite } from "../lib/kvCache.js";
 // SSR rendert 24 items per pagina. 6000+ promo producten over ~252 pagina's.
 // Paginering via ?currentPage=N. Parallel batches van 10 pagina's.
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const BASE_URL = "https://www.brico.be/nl/collectie/all-nl";
 const BASE_URL_FR = "https://www.brico.be/fr/collection/all-fr";
@@ -48,19 +46,7 @@ function categorize(name) {
 }
 
 async function supabaseWrite(data) {
-  await kvWrite("brico", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "brico", data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status}`);
+  await kvWrite("brico", data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 // Sinds sep 2026 rendert brico.be (React/Chakra) geen data-product-id/-name meer.

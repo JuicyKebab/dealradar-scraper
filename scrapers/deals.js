@@ -1,13 +1,11 @@
-// Aldi + Jumbo scraper — geport van app/api/scrape. Schrijft Supabase cache-key "deals".
+// Aldi + Jumbo scraper — geport van app/api/scrape. Schrijft Cloudflare KV-key "deals".
 // (Lidl zit al op Railway als lidl-flyer / /scrape-lidl.) Bevat Open-Food-Facts-verrijking.
 // NB: de push-alert-stap (sendAlertNotifications) uit de Vercel-route is bewust NIET geport —
 // Deal Alerts zijn in de UI uitgeschakeld (2026-04-29), dus geen subscribers; scheelt
 // web-push + redis op Railway. Opnieuw nodig? Zie app/api/scrape commit-historie.
 import { logScrape } from "../lib/logScrape.js";
-import { kvWrite } from "../lib/kvCache.js";
+import { kvWrite, kvRead } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // ---- stableId (geïnlined uit app/lib/stableId.js) ----
 function hash(str) {
@@ -68,17 +66,10 @@ const HEADERS = {
   "Accept": "text/html,application/json,*/*;q=0.8",
 };
 
-// ---- Supabase helpers ----
+// ---- Cache helpers (Cloudflare KV) ----
 async function supabaseReadData(key) {
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return null;
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/cache?key=eq.${encodeURIComponent(key)}&select=data`, {
-      headers: { apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` },
-    });
-    if (!res.ok) return null;
-    const rows = await res.json();
-    return rows?.[0]?.data ?? null;
-  } catch { return null; }
+  const row = await kvRead(key);
+  return row?.data ?? null;
 }
 async function supabaseReadIds(key) {
   const data = await supabaseReadData(key);
@@ -86,24 +77,14 @@ async function supabaseReadIds(key) {
   return new Set(data.map(d => d.id).filter(Boolean));
 }
 async function supabaseWrite(key, data) {
-  await kvWrite(key, data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return;
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json", Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key, data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) console.error(`supabaseWrite(${key}) failed: ${res.status}`);
+  await kvWrite(key, data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 // ---- Open Food Facts-verrijking ----
 const OFF_MISS_CAP = 400;
 async function enrichWithOFF(deals) {
   const needing = deals.filter(d => d.ean && !d.nutriscore);
-  if (!needing.length || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) return deals;
+  if (!needing.length) return deals;
 
   let cache = (await supabaseReadData("off")) || {};
   const allMisses = [...new Set(needing.map(d => d.ean).filter(e => !(e in cache)))];

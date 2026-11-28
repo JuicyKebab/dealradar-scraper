@@ -2,8 +2,6 @@ import { kvWrite } from "../lib/kvCache.js";
 // Versleverancier scraper — publieke WooCommerce Store API v1
 // GET /wp-json/wc/store/v1/products?on_sale=true — geen auth vereist
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const STORE_LAT = 51.037;
 const STORE_LON = 3.622;
@@ -26,19 +24,7 @@ function mapCategory(wcCategories) {
 }
 
 async function supabaseWrite(data) {
-  await kvWrite("versleverancier", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "versleverancier", data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status}`);
+  await kvWrite("versleverancier", data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeVersleverancier() {

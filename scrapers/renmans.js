@@ -3,8 +3,6 @@ import { kvWrite } from "../lib/kvCache.js";
 import crypto from "crypto";
 import { chromium } from "playwright";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -167,21 +165,7 @@ async function getStoreList() {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("renmans", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-    throw new Error("Supabase env vars missing");
-  }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      "apikey": SUPABASE_SERVICE_KEY,
-      "Authorization": `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      "Prefer": "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "renmans", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+  await kvWrite("renmans", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 // Probe: test 1 store via local Playwright (no Brightdata cost) to see if JS store selection works
@@ -277,7 +261,7 @@ export async function scrapeAllRenmans() {
 
   if (allDeals.length > 0) {
     await supabaseWrite(allDeals);
-    console.log(`[Renmans] Wrote ${allDeals.length} deals to Supabase`);
+    console.log(`[Renmans] Wrote ${allDeals.length} deals naar KV`);
   } else {
     console.warn("[Renmans] No deals found — all stores may have no active promotions");
   }

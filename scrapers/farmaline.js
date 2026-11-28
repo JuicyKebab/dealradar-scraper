@@ -1,12 +1,10 @@
 // Farmaline promo-scraper — undici, geen proxy/browser. Geport van app/api/scrape-farmaline.
 // De speciale-aanbiedingen-pagina is een Next.js-app die Algolia-promoresultaten server-side
 // in de RSC-payload embedt. We parsen de "hits":[...]-arrays, pagineren via ?page=N (30/pagina)
-// tot leeg, mergen FR-namen op `upid`. Schrijft Supabase cache-key "farmaline".
+// tot leeg, mergen FR-namen op `upid`. Schrijft Cloudflare KV-key "farmaline".
 import { logScrape } from "../lib/logScrape.js";
 import { kvWrite } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
 const PAGE_SIZE = 30;
@@ -103,19 +101,7 @@ function mapDeal(h, frName) {
 }
 
 async function supabaseWrite(key, data) {
-  await kvWrite(key, data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Supabase env vars ontbreken");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key, data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`supabaseWrite(${key}) ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  await kvWrite(key, data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeFarmaline() {

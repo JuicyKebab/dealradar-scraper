@@ -25,8 +25,6 @@ import { kvWrite } from "../lib/kvCache.js";
 // standaard 16KB-limiet overschrijden (UND_ERR_HEADERS_OVERFLOW). Scoped agent.
 const bigHeaderAgent = new Agent({ maxHeaderSize: 1 << 20 });
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 const FOLDERS_PAGE = "https://www.lidl.be/c/nl-BE/folders-magazines/s10008101";
@@ -38,19 +36,7 @@ const NUM = (s) => { const n = parseFloat(String(s).replace(",", ".")); return N
 function fmtDutch(d) { return `${_DAYS[d.getDay()]} ${d.getDate()} ${_MONTHS[d.getMonth()]}`; }
 
 async function supabaseWrite(data) {
-  await kvWrite("lidl", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "lidl", data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status}`);
+  await kvWrite("lidl", data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 // Einddatum uit de pagina-tekst: "... t.e.m. za. 26/09" -> Date. Jaargrens: als de

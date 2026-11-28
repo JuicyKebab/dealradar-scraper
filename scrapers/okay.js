@@ -1,10 +1,8 @@
 // OKay scraper — via Brightdata Scraping Browser (auth vereist via cookies)
 // Structuur identiek aan Colruyt ECG API (zelfde Colruyt Group backend)
 import { chromium } from "playwright";
-import { kvWrite } from "../lib/kvCache.js";
+import { kvWrite, kvRead } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const _MONTHS = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
 const _DAYS = ["zo","ma","di","wo","do","vr","za"];
@@ -56,60 +54,25 @@ function categoryToEmoji(cat) {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("okay", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "okay", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+  await kvWrite("okay", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
-// --- Auth token caching (voorkomt SB sessie als token nog geldig is) ---
+// --- Auth token caching in Cloudflare KV (voorkomt re-auth als token nog geldig is) ---
 const TOKEN_CACHE_KEY = "okay_auth";
 const TOKEN_MAX_AGE_MS = 48 * 60 * 60 * 1000; // 48u max
 
 async function readCachedToken() {
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return null;
-  try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/cache?key=eq.${TOKEN_CACHE_KEY}&select=data,updated_at`,
-      { headers: { apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` }, signal: AbortSignal.timeout(5000) }
-    );
-    if (!res.ok) return null;
-    const rows = await res.json();
-    const row = rows[0];
-    if (!row?.data?.headers) return null;
-    // Check leeftijd
-    const age = Date.now() - new Date(row.updated_at).getTime();
-    if (age > TOKEN_MAX_AGE_MS) { console.log("[okay] cached token te oud, skip"); return null; }
-    console.log(`[okay] cached token gevonden (${Math.round(age / 3600000)}u oud)`);
-    return row.data;
-  } catch { return null; }
+  const row = await kvRead(TOKEN_CACHE_KEY); // { data, updated_at } | null
+  if (!row?.data?.headers) return null;
+  const age = Date.now() - new Date(row.updated_at).getTime();
+  if (age > TOKEN_MAX_AGE_MS) { console.log("[okay] cached token te oud, skip"); return null; }
+  console.log(`[okay] cached token gevonden (${Math.round(age / 3600000)}u oud)`);
+  return row.data;
 }
 
 async function writeCachedToken(headers, placeId) {
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return;
-  try {
-    await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-      method: "POST",
-      headers: {
-        apikey: SUPABASE_SERVICE_KEY,
-        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates",
-      },
-      body: JSON.stringify({ key: TOKEN_CACHE_KEY, data: { headers, placeId }, updated_at: new Date().toISOString() }),
-      signal: AbortSignal.timeout(5000),
-    });
-    console.log("[okay] auth token gecached");
-  } catch (err) { console.log("[okay] token cache write failed:", err.message); }
+  await kvWrite(TOKEN_CACHE_KEY, { headers, placeId }); // best-effort, gooit nooit
+  console.log("[okay] auth token gecached");
 }
 
 // Probeer deals op te halen met bestaande auth headers (zonder SB)

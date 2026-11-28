@@ -5,8 +5,6 @@
 import { ProxyAgent, fetch as undiciFetch } from "undici";
 import { kvWrite } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const BD_HOST = process.env.BRIGHTDATA_HOST;
 const BD_USER = process.env.BRIGHTDATA_USER;
@@ -45,19 +43,7 @@ function mapCategory(wcCategories) {
 }
 
 async function supabaseWrite(data) {
-  await kvWrite("dillen", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "dillen", data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status}`);
+  await kvWrite("dillen", data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeDillen() {

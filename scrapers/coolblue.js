@@ -4,8 +4,6 @@ import { createGunzip } from "zlib";
 import { kvWrite } from "../lib/kvCache.js";
 import { Readable } from "stream";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const FEED_API_KEY = process.env.AWIN_FEED_API_KEY || "7999ad0879c2efabeadeafe3a6a5181b";
 const FEED_ID_NL = "96638";
@@ -70,19 +68,7 @@ function categorize(name) {
 }
 
 async function supabaseWrite(key, data) {
-  await kvWrite(key, data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("supabaseWrite: env vars ontbreken");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates,return=minimal",
-    },
-    body: JSON.stringify({ key, data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) console.error(`supabaseWrite(${key}) failed: ${res.status}`);
+  await kvWrite(key, data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 async function fetchAndDecompress(url) {

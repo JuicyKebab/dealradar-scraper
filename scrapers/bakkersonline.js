@@ -1,8 +1,6 @@
 import { parse as parseHtml } from "node-html-parser";
 import { kvWrite } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const BASE = "https://bakkersonline.be/be-nl";
 const HEADERS = {
@@ -192,21 +190,7 @@ async function scrapePromoCategory(shop, cat) {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("bakkersonline", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-    throw new Error("Supabase env vars missing");
-  }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "bakkersonline", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+  await kvWrite("bakkersonline", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeAllBakkersonline() {
@@ -262,7 +246,7 @@ export async function scrapeAllBakkersonline() {
 
   if (unique.length > 0) {
     await supabaseWrite(unique);
-    console.log(`[Bakkersonline] Wrote ${unique.length} deals to Supabase`);
+    console.log(`[Bakkersonline] Wrote ${unique.length} deals naar KV`);
   } else {
     console.warn("[Bakkersonline] No promo deals found");
   }

@@ -1,8 +1,6 @@
 import { kvWrite } from "../lib/kvCache.js";
 // Prik&Tik scraper — chain-wide promos via Magento 2 GraphQL
 // Geen auth, geen anti-bot. Category ID 544 = "Promo's".
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const GQL_URL = "https://www.prikentik.be/graphql";
 const CATEGORY_ID = "544";
@@ -123,28 +121,14 @@ async function fetchDeals() {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("prikentik", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-    throw new Error("[Prikentik] Supabase env vars ontbreken");
-  }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "prikentik", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write mislukt: ${res.status} ${await res.text()}`);
+  await kvWrite("prikentik", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeAllPrikentik() {
   const deals = await fetchDeals();
   console.log(`[Prikentik] ${deals.length} deals gevonden`);
   if (deals.length === 0) {
-    console.warn("[Prikentik] 0 deals gevonden — Supabase niet overschreven");
+    console.warn("[Prikentik] 0 deals gevonden — KV niet overschreven");
     return { count: 0 };
   }
   await supabaseWrite(deals);

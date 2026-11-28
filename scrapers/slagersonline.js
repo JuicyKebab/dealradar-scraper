@@ -1,8 +1,6 @@
 import { parse as parseHtml } from "node-html-parser";
 import { kvWrite } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // slagersonline.be draait op hetzelfde platform als bakkersonline.be (Localtomorrow NV).
 // Verschil: slagers exposen een vaste weekpromo-route i.p.v. promo-categorieen.
@@ -157,21 +155,7 @@ async function scrapeShopPromos(shop) {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("slagersonline", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-    throw new Error("Supabase env vars missing");
-  }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "slagersonline", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+  await kvWrite("slagersonline", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeAllSlagersonline() {
@@ -210,7 +194,7 @@ export async function scrapeAllSlagersonline() {
 
   if (unique.length > 0) {
     await supabaseWrite(unique);
-    console.log(`[Slagersonline] Wrote ${unique.length} deals to Supabase`);
+    console.log(`[Slagersonline] Wrote ${unique.length} deals naar KV`);
   } else {
     console.warn("[Slagersonline] No promo deals found");
   }

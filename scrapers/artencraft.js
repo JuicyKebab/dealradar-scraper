@@ -2,8 +2,6 @@ import { kvWrite } from "../lib/kvCache.js";
 // Art & Craft scraper — Daisycon XML productfeed
 // Geen Playwright/Brightdata nodig — simpele HTTP fetch + XML parse
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const FEED_URL = "https://daisycon.io/datafeed/?media_id=421678&standard_id=1&language_code=nl&locale_id=2&type=xml&program_id=15332&html_transform=none&rawdata=false&encoding=utf8&general=false";
 const MIN_SAVINGS_PCT = 5;
@@ -24,19 +22,7 @@ function categorize(category, title) {
 }
 
 async function supabaseWrite(key, data) {
-  await kvWrite(key, data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("supabaseWrite: env vars ontbreken");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates,return=minimal",
-    },
-    body: JSON.stringify({ key, data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) console.error(`supabaseWrite(${key}) failed: ${res.status}`);
+  await kvWrite(key, data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeArtAndCraft() {

@@ -4,8 +4,6 @@ import { kvWrite } from "../lib/kvCache.js";
 import https from "https";
 import http from "http";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const _DAYS   = ["zo","ma","di","wo","do","vr","za"];
 const _MONTHS = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
@@ -46,19 +44,7 @@ function fetchUrl(url, redirectsLeft = 5) {
 }
 
 async function supabaseWrite(data) {
-  await kvWrite("tanger", data); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      "Prefer": "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "tanger", data, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status}`);
+  await kvWrite("tanger", data); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeTanger() {

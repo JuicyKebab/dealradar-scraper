@@ -1,21 +1,13 @@
 // Nationale filiaal-scraper — geport van app/api/scrape-stores.
 // Hybride: chain-API's (Lidl/Delhaize/Aveve) + Overpass OSM-fallback. Rijkere Delhaize-
-// weekuren via stores.delhaize.be (Mobilosoft). Schrijft Supabase cache-key "national_stores".
+// weekuren via stores.delhaize.be (Mobilosoft). Schrijft Cloudflare KV-key "national_stores".
 // Vervangt de oudere /dump-stores GQL-aanpak (die mist per-store weekuren).
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+import { kvRead, kvWrite } from "../lib/kvCache.js";
 
 const CLOSED_STORES = new Set([
   "50.7297,3.303974", // Delhaize Dottignies (7711) — gesloten 31 maart 2026
 ]);
-
-const SUPABASE_HEADERS = {
-  apikey: SUPABASE_SERVICE_KEY,
-  Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-  "Content-Type": "application/json",
-  Prefer: "resolution=merge-duplicates",
-};
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
 
@@ -251,29 +243,21 @@ export async function scrapeNationalStores() {
     if (locs.length > 0 && !results[chain]) results[chain] = locs;
   }
 
-  // Overpass faalt → merge cached data voor ontbrekende ketens
-  if (SUPABASE_URL && SUPABASE_SERVICE_KEY) {
+  // Overpass faalt → merge cached data voor ontbrekende ketens (uit Cloudflare KV)
+  {
     const missingChains = [...OVERPASS_CHAINS.map(c => c.name), "Lidl", "Delhaize"]
       .filter(c => !results[c] || results[c].length === 0);
     if (missingChains.length > 0) {
-      try {
-        const cacheRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/cache?key=eq.national_stores&select=data`,
-          { headers: { apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` } }
-        );
-        if (cacheRes.ok) {
-          const rows = await cacheRes.json();
-          const cached = rows[0]?.data;
-          if (cached) {
-            for (const chain of missingChains) {
-              if (cached[chain]?.length > 0) {
-                results[chain] = cached[chain];
-                errors.push(`${chain}: used cached data (${cached[chain].length} stores)`);
-              }
-            }
+      const row = await kvRead("national_stores");
+      const cached = row?.data;
+      if (cached) {
+        for (const chain of missingChains) {
+          if (cached[chain]?.length > 0) {
+            results[chain] = cached[chain];
+            errors.push(`${chain}: used cached data (${cached[chain].length} stores)`);
           }
         }
-      } catch {}
+      }
     }
   }
 
@@ -286,13 +270,8 @@ export async function scrapeNationalStores() {
     Object.entries(results).map(([k, v]) => [k, v.length]).filter(([, v]) => v > 0)
   );
 
-  if (SUPABASE_URL && SUPABASE_SERVICE_KEY && totalStores > 0) {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-      method: "POST",
-      headers: SUPABASE_HEADERS,
-      body: JSON.stringify({ key: "national_stores", data: results, updated_at: new Date().toISOString() }),
-    });
-    if (!res.ok) console.error("Failed to write national_stores:", res.status);
+  if (totalStores > 0) {
+    await kvWrite("national_stores", results); // Cloudflare KV, best-effort
   }
 
   return { ok: totalStores > 0, total: totalStores, chains: summary, errors: errors.length ? errors : undefined };

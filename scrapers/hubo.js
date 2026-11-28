@@ -3,8 +3,6 @@ import { kvWrite } from "../lib/kvCache.js";
 // Mechanisme: haal Algolia search key op via Hubo BFF, daarna direct Algolia bevragen.
 // Key verloopt na ~30 min — wordt per scrape-run opgehaald.
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const ALGOLIA_APP_ID = "IAT3OBS59Q";
 const ALGOLIA_INDEX = "prod_hubo_products_nl_BE";
@@ -16,7 +14,7 @@ const _DAYS = ["zo","ma","di","wo","do","vr","za"];
 
 // Resolve Algolia mainImages ({code, medias:[{format,url}]}) naar één URL-string vóór opslag.
 // Vroeger werd het volledige object bewaard (~1.6KB/deal) -> hubo cache-blob 11MB -> I/O-pieken op
-// 1GB Supabase. Spiegelt pickHuboImage() in app/lib/huboImage.js (string blijft daar passthrough).
+// de KV-namespace. Spiegelt pickHuboImage() in app/lib/huboImage.js (string blijft daar passthrough).
 const HUBO_IMG_PREF = ["800x600", "440x330", "1920x1440", "302x226", "146x109", "110x82"];
 function resolveHuboImage(mainImages) {
   const img = Array.isArray(mainImages) ? mainImages[0] : mainImages;
@@ -86,19 +84,7 @@ async function queryAlgolia(apiKey, page) {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("hubo", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) throw new Error("Missing Supabase env vars");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "hubo", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+  await kvWrite("hubo", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeHubo() {

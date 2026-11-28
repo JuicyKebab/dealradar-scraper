@@ -3,8 +3,6 @@
 import { chromium } from "playwright";
 import { kvWrite } from "../lib/kvCache.js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const PROMO_URLS = [
   "https://brugge.drinxit.be/promotions",
@@ -190,21 +188,7 @@ function buildDeals(rawItems) {
 }
 
 async function supabaseWrite(deals) {
-  await kvWrite("drinxit", deals); // Cloudflare KV (primaire leesbron); voor Supabase zodat KV ook bij Supabase-fout geschreven wordt
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-    throw new Error("[Drinxit] Supabase env vars ontbreken");
-  }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cache`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify({ key: "drinxit", data: deals, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new Error(`Supabase write mislukt: ${res.status} ${await res.text()}`);
+  await kvWrite("drinxit", deals); // Cloudflare KV (enige bron van waarheid voor de site)
 }
 
 export async function scrapeAllDrinxit() {
@@ -216,7 +200,7 @@ export async function scrapeAllDrinxit() {
       console.warn("[Drinxit] Alle subdomains melden 'geen promoties' — geen fout, cache behouden");
       return { count: 0, emptyState: true };
     }
-    console.warn("[Drinxit] 0 deals gevonden — Supabase niet overschreven");
+    console.warn("[Drinxit] 0 deals gevonden — KV niet overschreven");
     return { count: 0 };
   }
   await supabaseWrite(deals);
