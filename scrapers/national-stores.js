@@ -152,6 +152,8 @@ const OVERPASS_CHAINS = [
   { match: /coolblue/i, name: "Coolblue" },
   { match: /delitraiteur/i, name: "Delitraiteur" },
   { match: /tom\s*&?\s*co/i, name: "Tom & Co" },
+  { match: /spar/i, name: "Spar" },        // via supermarket-query (incl. Eurospar/Spar Express)
+  { match: /kruidvat/i, name: "Kruidvat" }, // via chemist-query hieronder
 ];
 
 async function queryOverpass(query) {
@@ -186,6 +188,7 @@ async function fetchOverpassChains() {
     `[out:json][timeout:120][bbox:${BBOX}];(nw["shop"="electronics"]["name"~"Coolblue",i];);out center;`,
     `[out:json][timeout:120][bbox:${BBOX}];(nw["name"~"Delitraiteur",i];);out center;`,
     `[out:json][timeout:120][bbox:${BBOX}];(nw["shop"="pet"]["name"~"Tom.*Co",i];);out center;`,
+    `[out:json][timeout:120][bbox:${BBOX}];(nw["name"~"Kruidvat",i];);out center;`,
   ];
 
   for (const q of queries) {
