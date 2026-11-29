@@ -257,6 +257,9 @@ function parsePageDeals(lines, validUntil) {
       originalPrice: oldP > newP ? oldP : newP,
       savings,
       deal: dealTextFrom(win, savings),
+      // "met Lidl Plus" in de folder = prijs vereist de Lidl Plus-app (wordt uit de
+      // naam gestript als NOISE, maar is wel een echte voorwaarde om te tonen).
+      loyaltyCard: /met\s*lidl\s*plus/i.test(win) ? "Lidl Plus" : undefined,
       validUntil,
     });
   }
@@ -355,6 +358,7 @@ export async function scrapeLidl() {
     item: d.item,
     ...(frNames[d.nr] && { item_fr: frNames[d.nr] }),
     deal: d.deal,
+    ...(d.loyaltyCard && { loyaltyCard: d.loyaltyCard }),
     originalPrice: d.originalPrice,
     newPrice: d.newPrice,
     savings: d.savings,
