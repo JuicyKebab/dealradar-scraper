@@ -18,6 +18,8 @@ import { probeBioplanet } from "./scrapers/bioplanet-probe.js";
 import { probeColruyt } from "./scrapers/colruyt-probe.js";
 import { scrapeColruytPromos } from "./scrapers/colruyt-promos.js";
 import { scrapeCallens } from "./scrapers/callens.js";
+import { scrapeSpar } from "./scrapers/spar.js";
+import { scrapeKruidvat } from "./scrapers/kruidvat.js";
 import { scrapeVercammen } from "./scrapers/vercammen.js";
 import { scrapeVersleverancier } from "./scrapers/versleverancier.js";
 import { scrapeRechtvantveld } from "./scrapers/rechtvantveld.js";
@@ -374,6 +376,36 @@ app.post("/scrape-callens", async (req, res) => {
     const durationMs = Date.now() - t;
     console.error("[server] scrapeCallens failed:", err);
     await logScrape({ source: "Callens", dealCount: 0, errors: [err.message], durationMs }).catch(() => {});
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post("/scrape-spar", async (req, res) => {
+  const auth = req.headers.authorization;
+  if (!CRON_SECRET || auth !== `Bearer ${CRON_SECRET}`) return res.status(401).json({ error: "Unauthorized" });
+  const t = Date.now();
+  try {
+    const result = await scrapeSpar();
+    await logScrape({ source: "spar", dealCount: result.total ?? 0, errors: [], durationMs: Date.now() - t }).catch(() => {});
+    res.json({ ok: true, ...result, scraped_at: new Date().toISOString() });
+  } catch (err) {
+    console.error("[server] scrapeSpar failed:", err);
+    await logScrape({ source: "spar", dealCount: 0, errors: [err.message], durationMs: Date.now() - t }).catch(() => {});
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post("/scrape-kruidvat", async (req, res) => {
+  const auth = req.headers.authorization;
+  if (!CRON_SECRET || auth !== `Bearer ${CRON_SECRET}`) return res.status(401).json({ error: "Unauthorized" });
+  const t = Date.now();
+  try {
+    const result = await scrapeKruidvat();
+    await logScrape({ source: "kruidvat", dealCount: result.total ?? 0, errors: [], durationMs: Date.now() - t }).catch(() => {});
+    res.json({ ok: true, ...result, scraped_at: new Date().toISOString() });
+  } catch (err) {
+    console.error("[server] scrapeKruidvat failed:", err);
+    await logScrape({ source: "kruidvat", dealCount: 0, errors: [err.message], durationMs: Date.now() - t }).catch(() => {});
     res.status(500).json({ ok: false, error: err.message });
   }
 });
@@ -895,6 +927,8 @@ const CRON_JOBS = [
   ["10 3 * * 1,4",         "local", "scrape-okay"],
   ["45 4 * * 1",           "local", "scrape-bioplanet"],
   ["15 5 * * 1",           "local", "scrape-callens"],
+  ["20 4 * * *",           "local", "scrape-spar"],
+  ["30 4 * * *",           "local", "scrape-kruidvat"],
   ["45 5 * * 1",           "local", "scrape-vercammen"],
   ["15 6 * * 1",           "local", "scrape-versleverancier"],
   ["45 6 * * 1",           "local", "scrape-rechtvantveld"],
