@@ -4,6 +4,15 @@
 // Vervangt de oudere /dump-stores GQL-aanpak (die mist per-store weekuren).
 
 import { kvRead, kvWrite } from "../lib/kvCache.js";
+import { ProxyAgent, fetch as undiciFetch } from "undici";
+import { parse as parseHtml } from "node-html-parser";
+
+// Spar + Kruidvat zitten achter Cloudflare -> via de Brightdata residential proxy.
+const _BD_HOST = process.env.BRIGHTDATA_HOST, _BD_USER = process.env.BRIGHTDATA_USER, _BD_PASS = process.env.BRIGHTDATA_PASS;
+const _proxyUrl = (_BD_HOST && _BD_USER && _BD_PASS)
+  ? `http://${_BD_USER}:${_BD_PASS}@${_BD_HOST.includes(":") ? _BD_HOST : _BD_HOST + ":22225"}`
+  : null;
+const proxyDispatcher = _proxyUrl ? new ProxyAgent({ uri: _proxyUrl, requestTls: { rejectUnauthorized: false }, proxyTls: { rejectUnauthorized: false } }) : null;
 
 const CLOSED_STORES = new Set([
   "50.7297,3.303974", // Delhaize Dottignies (7711) — gesloten 31 maart 2026
@@ -128,6 +137,60 @@ async function fetchAveve() {
   return stores;
 }
 
+// Spar: /winkels server-rendered met [data-lat]/[data-lng] + naam/plaats in de tekst.
+async function fetchSpar() {
+  if (!proxyDispatcher) return [];
+  try {
+    const r = await undiciFetch("https://www.spar.be/winkels", { headers: { "User-Agent": UA, "Accept-Language": "nl-BE" }, dispatcher: proxyDispatcher, redirect: "follow", signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) return [];
+    const root = parseHtml(await r.text());
+    const seen = new Set();
+    const stores = [];
+    for (const el of root.querySelectorAll("[data-lat]")) {
+      const lat = parseFloat(el.getAttribute("data-lat")), lon = parseFloat(el.getAttribute("data-lng"));
+      if (!lat || !lon) continue;
+      const key = `${lat},${lon}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const txt = el.text.replace(/\s+/g, " ").trim();
+      const cm = txt.match(/SPAR\s+([\p{L}][\p{L}'.\-]+)/u);
+      const city = cm ? cm[1] : "";
+      stores.push({
+        lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6,
+        name: city ? `Spar ${city}` : "Spar", city, street: "", housenumber: "", postcode: "",
+      });
+    }
+    return stores;
+  } catch { return []; }
+}
+
+// Kruidvat: /nl/winkelzoeker met embedded store-JSON ("town" + "geoPoint":{latitude,longitude}).
+async function fetchKruidvat() {
+  if (!proxyDispatcher) return [];
+  try {
+    const r = await undiciFetch("https://www.kruidvat.be/nl/winkelzoeker", { headers: { "User-Agent": UA, "Accept-Language": "nl-BE" }, dispatcher: proxyDispatcher, redirect: "follow", signal: AbortSignal.timeout(35_000) });
+    if (!r.ok) return [];
+    const html = await r.text();
+    const seen = new Set();
+    const stores = [];
+    const re = /"town":"([^"]+)"[\s\S]{0,400}?"geoPoint":\{"latitude":(-?[\d.]+),"longitude":(-?[\d.]+)\}/g;
+    let m;
+    while ((m = re.exec(html))) {
+      const lat = parseFloat(m[2]), lon = parseFloat(m[3]);
+      if (!lat || !lon) continue;
+      const key = `${lat},${lon}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const town = m[1].trim();
+      stores.push({
+        lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6,
+        name: town ? `Kruidvat ${town}` : "Kruidvat", city: town, street: "", housenumber: "", postcode: "",
+      });
+    }
+    return stores;
+  } catch { return []; }
+}
+
 const BBOX = "49.5,2.5,51.5,6.4";
 const OVERPASS_URLS = [
   "https://overpass-api.de/api/interpreter",
@@ -152,8 +215,6 @@ const OVERPASS_CHAINS = [
   { match: /coolblue/i, name: "Coolblue" },
   { match: /delitraiteur/i, name: "Delitraiteur" },
   { match: /tom\s*&?\s*co/i, name: "Tom & Co" },
-  { match: /spar/i, name: "Spar" },        // via supermarket-query (incl. Eurospar/Spar Express)
-  { match: /kruidvat/i, name: "Kruidvat" }, // via chemist-query hieronder
 ];
 
 async function queryOverpass(query) {
@@ -188,7 +249,6 @@ async function fetchOverpassChains() {
     `[out:json][timeout:120][bbox:${BBOX}];(nw["shop"="electronics"]["name"~"Coolblue",i];);out center;`,
     `[out:json][timeout:120][bbox:${BBOX}];(nw["name"~"Delitraiteur",i];);out center;`,
     `[out:json][timeout:120][bbox:${BBOX}];(nw["shop"="pet"]["name"~"Tom.*Co",i];);out center;`,
-    `[out:json][timeout:120][bbox:${BBOX}];(nw["name"~"Kruidvat",i];);out center;`,
   ];
 
   for (const q of queries) {
@@ -230,16 +290,20 @@ export async function scrapeNationalStores() {
   const results = {};
   const errors = [];
 
-  const [lidl, delhaize, aveve, overpassStores] = await Promise.allSettled([
+  const [lidl, delhaize, aveve, spar, kruidvat, overpassStores] = await Promise.allSettled([
     fetchLidl().catch(e => { errors.push(`Lidl: ${e.message}`); return []; }),
     fetchDelhaize().catch(e => { errors.push(`Delhaize: ${e.message}`); return []; }),
     fetchAveve().catch(e => { errors.push(`Aveve: ${e.message}`); return []; }),
+    fetchSpar().catch(e => { errors.push(`Spar: ${e.message}`); return []; }),
+    fetchKruidvat().catch(e => { errors.push(`Kruidvat: ${e.message}`); return []; }),
     withTimeout(fetchOverpassChains(), 120_000, {}).catch(e => { errors.push(`Overpass: ${e.message}`); return {}; }),
   ]);
 
   if (lidl.value?.length) results["Lidl"] = lidl.value;
   if (delhaize.value?.length) results["Delhaize"] = delhaize.value;
   if (aveve.value?.length) results["Aveve"] = aveve.value;
+  if (spar.value?.length) results["Spar"] = spar.value;
+  if (kruidvat.value?.length) results["Kruidvat"] = kruidvat.value;
 
   const osm = overpassStores.value || {};
   for (const [chain, locs] of Object.entries(osm)) {
@@ -248,7 +312,7 @@ export async function scrapeNationalStores() {
 
   // Overpass faalt → merge cached data voor ontbrekende ketens (uit Cloudflare KV)
   {
-    const missingChains = [...OVERPASS_CHAINS.map(c => c.name), "Lidl", "Delhaize"]
+    const missingChains = [...OVERPASS_CHAINS.map(c => c.name), "Lidl", "Delhaize", "Spar", "Kruidvat"]
       .filter(c => !results[c] || results[c].length === 0);
     if (missingChains.length > 0) {
       const row = await kvRead("national_stores");
