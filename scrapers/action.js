@@ -46,7 +46,18 @@ export async function scrapeAction({ diagnose = false } = {}) {
 
   let ctx, page;
   try {
-    browser = await chromium.connectOverCDP(endpointURL);
+    // Brightdata Scraping Browser cold-start kan de default 30s-connect overschrijden
+    // -> ruimere timeout + retry (anders faalt action met "Timeout 30000ms exceeded").
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        browser = await chromium.connectOverCDP(endpointURL, { timeout: 120000 });
+        break;
+      } catch (e) {
+        console.error(`[action] CDP-connect poging ${attempt}/3 faalde: ${e.message}`);
+        if (attempt === 3) throw e;
+        await new Promise(r => setTimeout(r, 5000 * attempt));
+      }
+    }
     ctx = await browser.newContext();
     page = await ctx.newPage();
 
